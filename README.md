@@ -1,0 +1,69 @@
+# GameTrainer MVP
+
+這是一個只用於本專案 `TestGame` 的 Windows 記憶體讀寫示範：
+
+- `TestGame`：配置一個保存金幣的記憶體位置，初始值為 `100`，並顯示程序 PID 與位址。
+- `GameTrainer`：用 Windows API `OpenProcess`、`ReadProcessMemory` 與 `WriteProcessMemory`，把指定位置的 32 位元整數改成 `9999`。
+
+目前刻意不包含 GUI、記憶體掃描、位址自動尋找、遊戲專用功能或反作弊繞過。
+
+## 需求
+
+- Windows 10/11
+- .NET SDK 10
+- 兩個程式以相同權限層級執行（一般情況下都用普通終端機即可）
+
+## 建置
+
+在 `D:\TOOL\GameTrainer` 開啟 PowerShell：
+
+```powershell
+dotnet build .\GameTrainer.sln
+```
+
+## 執行與驗證
+
+1. 在第一個 PowerShell 視窗啟動測試遊戲：
+
+   ```powershell
+   dotnet run --project .\TestGame\TestGame.csproj
+   ```
+
+2. 記下它顯示的 `PID` 與 `金幣位址`。位址每次執行都可能不同，請使用當次顯示的值。例如：
+
+   ```text
+   PID: 12345
+   金幣位址: 0x1ABCDEF0123
+   金幣初始值: 100
+   ```
+
+3. 保持 `TestGame` 執行，在第二個 PowerShell 視窗輸入實際 PID 與位址：
+
+   ```powershell
+   dotnet run --project .\GameTrainer\GameTrainer.csproj -- 12345 0x1ABCDEF0123
+   ```
+
+4. `GameTrainer` 預期顯示：
+
+   ```text
+   目前金幣: 100
+   修改完成: 100 -> 9999
+   ```
+
+   第一個視窗中的 `TestGame` 也會顯示：
+
+   ```text
+   偵測到金幣變更: 100 -> 9999
+   ```
+
+5. 回到第一個視窗按 `Ctrl+C` 結束測試遊戲。
+
+## 常見問題
+
+- `無法開啟 TestGame 程序`：確認 PID 是目前仍在執行的 `TestGame`，且兩個終端機使用相同權限層級。
+- `讀取金幣失敗`：確認位址完整複製自同一次執行中的 `TestGame`；重新啟動後必須改用新位址。
+- 這個範例只接受明確提供的單一位址，不會掃描其他程序的記憶體。
+
+## 使用範圍
+
+此專案只應搭配自己建立、自己執行的 `TestGame` 學習 Windows 程序記憶體 API。請勿用於未獲授權的程式、連線遊戲或反作弊環境。

@@ -1,0 +1,14 @@
+D:\TOOL\GameTrainer\TestGame\bin\Debug\net10.0\TestGame.exe
+D:\TOOL\GameTrainer\TestGame\bin\Debug\net10.0\TestGame.deps.json
+D:\TOOL\GameTrainer\TestGame\bin\Debug\net10.0\TestGame.runtimeconfig.json
+D:\TOOL\GameTrainer\TestGame\bin\Debug\net10.0\TestGame.dll
+D:\TOOL\GameTrainer\TestGame\bin\Debug\net10.0\TestGame.pdb
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.GeneratedMSBuildEditorConfig.editorconfig
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.AssemblyInfoInputs.cache
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.AssemblyInfo.cs
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.csproj.CoreCompileInputs.cache
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.dll
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\refint\TestGame.dll
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.pdb
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\TestGame.genruntimeconfig.cache
+D:\TOOL\GameTrainer\TestGame\obj\Debug\net10.0\ref\TestGame.dll
