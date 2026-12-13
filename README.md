@@ -58,6 +58,16 @@ dotnet build .\GameTrainer.sln
 
 5. 回到第一個視窗按 `Ctrl+C` 結束測試遊戲。
 
+## 本機回歸驗收
+
+請使用 Windows 上的 PowerShell 7 和 .NET SDK 10，從專案根目錄執行下列指令。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1
+```
+
+[回歸腳本](./tests/Invoke-V01Acceptance.ps1) 會在儲存庫外的獨立暫存工作樹重建方案，只使用本次啟動的 TestGame 驗證 10 項 `V01-*` 案例。輸出包含每項判定、實際訊息、實際與預期結束碼。全部通過時腳本回傳 `0`，任何案例失敗、受阻或清理失敗則回傳 `1`。
+
 ## 常見問題
 
 - `無法開啟 TestGame 程序`：確認 PID 是目前仍在執行的 `TestGame`，且兩個終端機使用相同權限層級。
