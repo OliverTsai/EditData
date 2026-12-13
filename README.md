@@ -3,7 +3,7 @@
 這是一個只用於本專案 `TestGame` 的 Windows 記憶體讀寫示範：
 
 - `TestGame`：配置一個保存金幣的記憶體位置，初始值為 `100`，並顯示程序 PID 與位址。
-- `GameTrainer`：用 Windows API `OpenProcess`、`ReadProcessMemory` 與 `WriteProcessMemory`，把指定位置的 32 位元整數改成 `9999`。
+- `GameTrainer`：先確認目標是對應建置輸出的 `TestGame.exe`，再使用 Windows API 將指定位址的 32 位元整數改為 `9999` 並回讀驗證。
 
 目前刻意不包含 GUI、記憶體掃描、位址自動尋找、遊戲專用功能或反作弊繞過。
 
@@ -61,6 +61,8 @@ dotnet build .\GameTrainer.sln
 ## 常見問題
 
 - `無法開啟 TestGame 程序`：確認 PID 是目前仍在執行的 `TestGame`，且兩個終端機使用相同權限層級。
+- `目標程序已結束`：重新啟動本專案的 `TestGame`，使用新顯示的 PID 與金幣位址。
+- `目標不是本專案的 TestGame` 或無法確認路徑：請按上述 `dotnet run --project` 方式，或從同一配置的對應建置輸出啟動 `TestGame.exe`。其他位置的同名執行檔，以及用 `dotnet TestGame.dll` 啟動的程序都會被拒絕。
 - `讀取金幣失敗`：確認位址完整複製自同一次執行中的 `TestGame`；重新啟動後必須改用新位址。
 - 這個範例只接受明確提供的單一位址，不會掃描其他程序的記憶體。
 

@@ -10,6 +10,11 @@ internal static class Program
 {
     private const int NewCoinValue = 9999;
     private const int IntegerSize = sizeof(int);
+    private const string TestGameExecutable = "TestGame.exe";
+    private const uint Win32PathFormat = 0;
+    private const int ImagePathCapacity = 32768;
+    private const uint ProcessSignaled = 0;
+    private const uint ProcessNotSignaled = 0x00000102;
 
     private static int Main(string[] args)
     {
@@ -30,16 +35,51 @@ internal static class Program
             return Fail("金幣位址格式錯誤。請使用 TestGame 顯示的十六進位位址，例如 0x1A2B3C4D。");
         }
 
+        string? expectedImagePath = GetExpectedTestGamePath();
+
+        if (expectedImagePath is null)
+        {
+            return Fail("無法確認本專案的 TestGame 路徑。請從方案建置輸出執行兩個程式。");
+        }
+
         using SafeProcessHandle processHandle = NativeMethods.OpenProcess(
             ProcessAccessRights.VirtualMemoryOperation |
             ProcessAccessRights.VirtualMemoryRead |
-            ProcessAccessRights.VirtualMemoryWrite,
+            ProcessAccessRights.VirtualMemoryWrite |
+            ProcessAccessRights.QueryLimitedInformation |
+            ProcessAccessRights.Synchronize,
             inheritHandle: false,
             processId);
 
         if (processHandle.IsInvalid)
         {
             return FailWin32("無法開啟 TestGame 程序");
+        }
+
+        uint processState = NativeMethods.WaitForSingleObject(processHandle, 0);
+
+        if (processState == ProcessSignaled)
+        {
+            return FailExitedProcess();
+        }
+
+        if (processState != ProcessNotSignaled)
+        {
+            return FailWin32("無法確認目標程序是否仍在執行");
+        }
+
+        var imagePath = new StringBuilder(ImagePathCapacity);
+        uint imagePathLength = (uint)imagePath.Capacity;
+
+        // Check the same handle used for memory access so the PID cannot change targets afterward.
+        if (!NativeMethods.QueryFullProcessImageName(processHandle, Win32PathFormat, imagePath, ref imagePathLength))
+        {
+            return FailProcessOperation(processHandle, "無法確認目標程序的執行檔路徑");
+        }
+
+        if (!string.Equals(imagePath.ToString(), expectedImagePath, StringComparison.Ordinal))
+        {
+            return Fail("目標不是本專案的 TestGame。請使用對應建置輸出中的 TestGame.exe 所顯示的 PID。");
         }
 
         byte[] buffer = new byte[IntegerSize];
@@ -51,7 +91,7 @@ internal static class Program
                 (nuint)buffer.Length,
                 out nuint bytesRead) || bytesRead != (nuint)buffer.Length)
         {
-            return FailWin32("讀取金幣失敗");
+            return FailProcessOperation(processHandle, "讀取金幣失敗");
         }
 
         int originalValue = BitConverter.ToInt32(buffer);
@@ -92,6 +132,34 @@ internal static class Program
         return 0;
     }
 
+    private static string? GetExpectedTestGamePath()
+    {
+        var output = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? parent = output.Parent;
+        DirectoryInfo? bin = parent?.Parent;
+
+        if (parent is null || bin is null || bin.Name != "bin")
+        {
+            return null;
+        }
+
+        // The SDK's isolated artifacts layout puts both project outputs under the same bin directory.
+        if (parent.Name == "GameTrainer")
+        {
+            return Path.Combine(bin.FullName, "TestGame", output.Name, TestGameExecutable);
+        }
+
+        // Default SDK layout: GameTrainer/bin/<configuration>/<framework>.
+        DirectoryInfo? trainerProject = bin.Parent;
+
+        if (trainerProject?.Name != "GameTrainer" || trainerProject.Parent is not DirectoryInfo solution)
+        {
+            return null;
+        }
+
+        return Path.Combine(solution.FullName, "TestGame", "bin", parent.Name, output.Name, TestGameExecutable);
+    }
+
     private static bool TryParseAddress(string text, out nint address)
     {
         string valueText = text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
@@ -111,9 +179,23 @@ internal static class Program
         return true;
     }
 
-    private static int FailWin32(string message)
+    private static int FailProcessOperation(SafeProcessHandle processHandle, string message)
     {
-        var error = new Win32Exception(Marshal.GetLastWin32Error());
+        // The process may have exited since the initial check. Save the original error before probing again.
+        int errorCode = Marshal.GetLastWin32Error();
+        return NativeMethods.WaitForSingleObject(processHandle, 0) == ProcessSignaled
+            ? FailExitedProcess()
+            : FailWin32(message, errorCode);
+    }
+
+    private static int FailExitedProcess()
+    {
+        return Fail("目標程序已結束。請重新啟動本專案的 TestGame，並使用新顯示的 PID 與金幣位址。");
+    }
+
+    private static int FailWin32(string message, int? errorCode = null)
+    {
+        var error = new Win32Exception(errorCode ?? Marshal.GetLastWin32Error());
         return Fail($"{message}（{error.NativeErrorCode}: {error.Message}）");
     }
 
@@ -129,7 +211,9 @@ internal enum ProcessAccessRights : uint
 {
     VirtualMemoryOperation = 0x0008,
     VirtualMemoryRead = 0x0010,
-    VirtualMemoryWrite = 0x0020
+    VirtualMemoryWrite = 0x0020,
+    QueryLimitedInformation = 0x1000,
+    Synchronize = 0x00100000
 }
 
 internal static class NativeMethods
@@ -139,6 +223,17 @@ internal static class NativeMethods
         ProcessAccessRights desiredAccess,
         [MarshalAs(UnmanagedType.Bool)] bool inheritHandle,
         int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryFullProcessImageName(
+        SafeProcessHandle process,
+        uint flags,
+        [Out] StringBuilder executablePath,
+        ref uint pathLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
