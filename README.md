@@ -1,11 +1,9 @@
 # GameTrainer MVP
 
-這是一個只用於本專案 `TestGame` 的 Windows 記憶體讀寫示範：
+這是一個只用於本專案 `TestGame` 的 Windows 記憶體讀寫與測試欄位搜尋示範。
 
-- `TestGame`：配置一個保存金幣的記憶體位置，初始值為 `100`，並顯示程序 PID 與位址。
-- `GameTrainer`：先確認目標是對應建置輸出的 `TestGame.exe`，再使用 Windows API 將指定位址的 32 位元整數改為 `9999` 並回讀驗證。
-
-目前刻意不包含 GUI、記憶體掃描、位址自動尋找、遊戲專用功能或反作弊繞過。
+- `TestGame` 配置初始值為 `100` 的金幣，顯示程序 PID 與位址，並提供 First Scan 所用的本機測試欄位。
+- `GameTrainer` 確認目標是對應建置輸出的 `TestGame.exe`。手動模式將指定位址的 32 位元整數改為 `9999` 並回讀驗證。選取模式可以搜尋 TestGame 提供的欄位。
 
 ## 需求
 
@@ -68,6 +66,12 @@ dotnet run --project .\GameTrainer\GameTrainer.csproj -- --targets
 
 清單會顯示已登記的本機 TestGame 的 PID 和執行個體識別碼。輸入清單中的 PID 即可選取，輸入 `r` 重新整理，輸入 `q` 離開。選取只在這次工作階段有效，且不會讀寫金幣。目標退出後，下次重新整理或選取時會清除舊選取。
 
+### 第一次搜尋（First Scan）
+
+選取剛啟動的 TestGame 後，在同一個選取畫面輸入 `scan 100`。預期出現 `coins`（金幣）和 `decoy-100`（干擾欄位 A）兩筆。輸入 `scan 99` 會顯示 `decoy-99`（干擾欄位 B）一筆，輸入 `scan 42` 會顯示零筆。
+
+每次 First Scan 都會重新取得當下由 TestGame 提供的三個欄位，比對有號 32 位元整數的精確值。空白或超出範圍時，畫面會顯示錯誤。搜尋結果只包含欄位識別碼、名稱與數值，操作全程唯讀。
+
 ## 本機回歸驗收
 
 請使用 Windows 上的 PowerShell 7 和 .NET SDK 10，從專案根目錄執行下列指令。
@@ -84,13 +88,19 @@ pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1
 pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV02
 ```
 
+加上 `-IncludeV03` 可驗收 v0.3 的 First Scan，並重跑 v0.1、v0.2，共 15 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV03
+```
+
 ## 常見問題
 
 - `無法開啟 TestGame 程序`：確認 PID 是目前仍在執行的 `TestGame`，且兩個終端機使用相同權限層級。
 - `目標程序已結束`：重新啟動本專案的 `TestGame`，使用新顯示的 PID 與金幣位址。
 - `目標不是本專案的 TestGame` 或無法確認路徑：請按上述 `dotnet run --project` 方式，或從同一配置的對應建置輸出啟動 `TestGame.exe`。其他位置的同名執行檔，以及用 `dotnet TestGame.dll` 啟動的程序都會被拒絕。
 - `讀取金幣失敗`：確認位址完整複製自同一次執行中的 `TestGame`；重新啟動後必須改用新位址。
-- 這個範例只接受明確提供的單一位址，不會掃描其他程序的記憶體。
+- `無法讀取搜尋欄位` 時，確認已重建方案，並以相同帳號與權限層級重新啟動對應建置中的兩個程式。
 
 ## 使用範圍
 

@@ -25,15 +25,7 @@ function Send-TargetInput([Diagnostics.Process]$selector, [string]$inputLine) {
     Read-TargetScreen $selector
 }
 
-function Invoke-V02TargetChecks {
-    $firstGame = Start-LocalTestGame $testGameExe 'v02-first'
-    $secondGame = Start-LocalTestGame $testGameExe 'v02-second'
-    $copy = Copy-AppOutput $testGameExe 'v02-wrong-location'
-    $wrongGame = Start-LocalTestGame $copy 'v02-wrong'
-    $firstPid = $firstGame.Process.Id
-    $secondPid = $secondGame.Process.Id
-    $wrongPid = $wrongGame.Process.Id
-
+function Start-TargetSelector {
     $start = [Diagnostics.ProcessStartInfo]::new($trainerExe)
     $start.WorkingDirectory = $workRoot
     $start.UseShellExecute = $false
@@ -44,7 +36,43 @@ function Invoke-V02TargetChecks {
     $start.StandardOutputEncoding = [Text.Encoding]::UTF8
     $start.StandardErrorEncoding = [Text.Encoding]::UTF8
     $start.ArgumentList.Add('--targets')
-    $selector = [Diagnostics.Process]::Start($start)
+    [Diagnostics.Process]::Start($start)
+}
+
+function Complete-TargetSelector([Diagnostics.Process]$selector, $stderr) {
+    $selector.StandardInput.WriteLine('q')
+    $selector.StandardInput.Close()
+    if (-not $selector.WaitForExit(5000)) {
+        throw '目標選擇未在 q 後結束。'
+    }
+    [pscustomobject]@{
+        ExitCode = $selector.ExitCode
+        Stdout   = ''
+        Stderr   = $stderr.GetAwaiter().GetResult().Trim()
+    }
+}
+
+function Close-TargetSelector([Diagnostics.Process]$selector) {
+    try {
+        if (-not $selector.HasExited) {
+            $selector.Kill()
+            [void]$selector.WaitForExit(5000)
+        }
+    } finally {
+        $selector.Dispose()
+    }
+}
+
+function Invoke-V02TargetChecks {
+    $firstGame = Start-LocalTestGame $testGameExe 'v02-first'
+    $secondGame = Start-LocalTestGame $testGameExe 'v02-second'
+    $copy = Copy-AppOutput $testGameExe 'v02-wrong-location'
+    $wrongGame = Start-LocalTestGame $copy 'v02-wrong'
+    $firstPid = $firstGame.Process.Id
+    $secondPid = $secondGame.Process.Id
+    $wrongPid = $wrongGame.Process.Id
+
+    $selector = Start-TargetSelector
     try {
         $stderr = $selector.StandardError.ReadToEndAsync()
         $initial = Read-TargetScreen $selector
@@ -75,29 +103,13 @@ function Invoke-V02TargetChecks {
             $afterExit -notmatch "(?m)^PID: $secondPid " -and $afterExit -match "(?m)^PID: $firstPid " -and
             $rejectedOld -match '無法選取該 PID'
 
-        $selector.StandardInput.WriteLine('q')
-        $selector.StandardInput.Close()
-        if (-not $selector.WaitForExit(5000)) {
-            throw '目標選擇未在 q 後結束。'
-        }
-        $selectionResult = [pscustomobject]@{
-            ExitCode = $selector.ExitCode
-            Stdout   = ''
-            Stderr   = $stderr.GetAwaiter().GetResult().Trim()
-        }
+        $selectionResult = Complete-TargetSelector $selector $stderr
         $selectionDetail = if ($selectionPassed) { '兩個登記可區分，選取及切換未改值。' } else { $listed + ' ' + $selectedSecond + ' ' + $selectedFirst }
         $invalidDetail = if ($invalidPassed) { '異路徑複本與舊 PID 均遭拒，刷新清除已退出的選取。' } else { $rejectedCopy + ' ' + $afterExit + ' ' + $rejectedOld }
         Add-Check 'V02-TARGET-SELECT' '列出兩個自建目標並切換選取' $selectionResult 0 '^$' '^$' $selectionPassed $selectionDetail
         Add-Check 'V02-TARGET-INVALID' '拒絕異路徑及已退出目標' $selectionResult 0 '^$' '^$' $invalidPassed $invalidDetail
     } finally {
-        try {
-            if (-not $selector.HasExited) {
-                $selector.Kill()
-                [void]$selector.WaitForExit(5000)
-            }
-        } finally {
-            $selector.Dispose()
-        }
+        Close-TargetSelector $selector
     }
 
     $banner = Read-GameOutput $firstGame.StdoutPath '(?m)^按 Ctrl\+C 結束。'

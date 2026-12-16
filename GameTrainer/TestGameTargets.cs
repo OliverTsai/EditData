@@ -32,6 +32,7 @@ internal static class TestGameTargets
                 Console.WriteLine(selected is null
                     ? "目前選取: 無"
                     : $"目前選取: PID {selected.ProcessId} | 執行個體: {selected.InstanceId:N}");
+                Console.WriteLine("輸入 scan <Int32> 對目前選取的 TestGame 執行第一次搜尋。");
                 Console.WriteLine("輸入 PID 選取，r 重新整理，q 離開。");
 
                 string? input = Console.ReadLine()?.Trim();
@@ -47,7 +48,13 @@ internal static class TestGameTargets
                     Console.WriteLine("原選取的 TestGame 已失效。");
                 }
 
-                if (!input.Equals("r", StringComparison.OrdinalIgnoreCase))
+                string[] command = input.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
+                if (command.Length > 0 && command[0].Equals("scan", StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = command.Length == 2 ? command[1] : string.Empty;
+                    PrintFirstScan(selected, testGamePath, value);
+                }
+                else if (!input.Equals("r", StringComparison.OrdinalIgnoreCase))
                 {
                     if (int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out int processId))
                     {
@@ -61,7 +68,7 @@ internal static class TestGameTargets
                     }
                     else
                     {
-                        Console.WriteLine("請輸入清單中的 PID、r 或 q。");
+                        Console.WriteLine("請輸入清單中的 PID、scan <Int32>、r 或 q。");
                     }
                 }
 
@@ -72,6 +79,43 @@ internal static class TestGameTargets
         {
             Console.Error.WriteLine("無法讀取本機 TestGame 登記。請確認建置輸出目錄可存取。");
             return 1;
+        }
+    }
+
+    private static void PrintFirstScan(Target? selected, string testGamePath, string input)
+    {
+        if (!int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+        {
+            Console.WriteLine("搜尋值無效。請輸入 Int32 範圍內的十進位整數（-2147483648 至 2147483647）。");
+            return;
+        }
+        if (selected is null)
+        {
+            Console.WriteLine("請先選取本機 TestGame。");
+            return;
+        }
+
+        TestGameFirstScan.Field[] matches;
+        try
+        {
+            matches = TestGameFirstScan.FindAsync(selected.ProcessId, selected.InstanceId, value).GetAwaiter().GetResult();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Console.WriteLine("無法讀取搜尋欄位。請重新整理並確認已選取同次建置的 TestGame。");
+            return;
+        }
+
+        if (!IsCurrentTestGame(selected, testGamePath))
+        {
+            Console.WriteLine("搜尋期間 TestGame 已失效。請重新整理並選取目標。");
+            return;
+        }
+
+        Console.WriteLine($"第一次搜尋 {value}：{matches.Length} 筆符合。");
+        foreach (TestGameFirstScan.Field field in matches)
+        {
+            Console.WriteLine($"  {field.Id} | {field.Name} | 值 {field.Value}");
         }
     }
 

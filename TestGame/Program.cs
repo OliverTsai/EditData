@@ -20,11 +20,17 @@ internal static class Program
         };
 
         nint coinAddress = Marshal.AllocHGlobal(sizeof(int));
+        Task? publishedFields = null;
 
         try
         {
             Marshal.WriteInt32(coinAddress, InitialCoins);
-            using FileStream? registration = RegisterSession();
+            Guid instanceId = Guid.NewGuid();
+            using FileStream? registration = RegisterSession(instanceId);
+            if (registration is not null)
+            {
+                publishedFields = PublishedFields.ServeAsync(instanceId, coinAddress, cancellation.Token);
+            }
 
             Console.WriteLine("=== TestGame ===");
             Console.WriteLine($"PID: {Environment.ProcessId}");
@@ -53,11 +59,19 @@ internal static class Program
         }
         finally
         {
-            Marshal.FreeHGlobal(coinAddress);
+            try
+            {
+                cancellation.Cancel();
+                publishedFields?.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(coinAddress);
+            }
         }
     }
 
-    private static FileStream? RegisterSession()
+    private static FileStream? RegisterSession(Guid instanceId)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -70,7 +84,7 @@ internal static class Program
             long creationTime = process.StartTime.ToFileTimeUtc();
             string directory = Path.Combine(AppContext.BaseDirectory, ".testgame-sessions");
             Directory.CreateDirectory(directory);
-            string fileName = FormattableString.Invariant($"{process.Id}-{creationTime}-{Guid.NewGuid():N}.session");
+            string fileName = FormattableString.Invariant($"{process.Id}-{creationTime}-{instanceId:N}.session");
 
             // The registration belongs to this invocation and is removed when the handle closes.
             return new FileStream(Path.Combine(directory, fileName), FileMode.CreateNew,

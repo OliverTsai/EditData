@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$IncludeV02)
+param([switch]$IncludeV02, [switch]$IncludeV03)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,11 +18,16 @@ $caseCounts = [ordered]@{
     'V01-CLEANUP'     = 2
     'V01-SCOPE'       = 4
 }
-if ($IncludeV02) {
+if ($IncludeV02 -or $IncludeV03) {
     $caseCounts['V02-COPY-COMMAND'] = 1
     $caseCounts['V02-TARGET-SELECT'] = 1
     $caseCounts['V02-TARGET-INVALID'] = 1
     . (Join-Path $PSScriptRoot 'V02TargetChecks.ps1')
+}
+if ($IncludeV03) {
+    $caseCounts['V03-FIRST-MATCH'] = 1
+    $caseCounts['V03-FIRST-EMPTY'] = 1
+    . (Join-Path $PSScriptRoot 'V03FirstScanChecks.ps1')
 }
 $results = @{}
 foreach ($caseId in $caseCounts.Keys) {
@@ -279,8 +284,11 @@ try {
     Add-Check 'V01-PROCESS' '已退出的 TestGame，保留原程序控制代碼' $stale 1 '^$' '^目標程序已結束'
     Add-Check 'V01-CLEANUP' '舊 PID 和位址遭拒' $stale 1 '^$' '^目標程序已結束'
 
-    if ($IncludeV02) {
+    if ($IncludeV02 -or $IncludeV03) {
         Invoke-V02TargetChecks
+    }
+    if ($IncludeV03) {
+        Invoke-V03FirstScanChecks
     }
 } catch {
     $runError = $_.Exception.Message
@@ -344,7 +352,13 @@ if ($runError) {
 foreach ($problem in $cleanupErrors) {
     Write-Output "清理失敗 $problem"
 }
-$suiteLabel = if ($IncludeV02) { 'v0.1 / v0.2 驗收結果' } else { 'v0.1 回歸結果' }
+$suiteLabel = if ($IncludeV03) {
+    'v0.1 至 v0.3 驗收結果'
+} elseif ($IncludeV02) {
+    'v0.1 / v0.2 驗收結果'
+} else {
+    'v0.1 回歸結果'
+}
 Write-Output "$suiteLabel $passCount/$($caseCounts.Count) 通過"
 if ($passCount -ne $caseCounts.Count -or $runError -or $cleanupErrors.Count) {
     exit 1
