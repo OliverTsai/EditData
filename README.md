@@ -72,6 +72,23 @@ dotnet run --project .\GameTrainer\GameTrainer.csproj -- --targets
 
 每次 First Scan 都會重新取得當下由 TestGame 提供的三個欄位，比對有號 32 位元整數的精確值。空白或超出範圍時，畫面會顯示錯誤。搜尋結果只包含欄位識別碼、名稱與數值，操作全程唯讀。
 
+### 再次篩選與修改（Next Scan）
+
+1. 重新建置兩個程式，啟動新的 TestGame 並在 GameTrainer 選取它。在 GameTrainer 輸入 `scan 100`，確認金幣和干擾欄位 A 都列在候選中。
+2. 在同一個 TestGame 的視窗輸入 `spend`，確認金幣變成 `99`。
+3. 回到 GameTrainer 輸入 `next 99`。預期只留下金幣 `coins`。值原本就是 `99` 的干擾欄位 B 不在上一輪的候選內。
+4. 輸入 `set 9999` 預覽修改，再輸入 `confirm`。GameTrainer 和 TestGame 會各自顯示回讀值 `9999`。在確認前可輸入 `cancel`。
+
+每次 `next` 只重查上一輪尚存的候選。還有多筆時，可在 TestGame 調整數值後再執行 `next`。零筆、切換目標或確認前金幣已變動時，請用 `scan` 建立新候選。TestGame 的 `spend-both` 可同時降低金幣及干擾欄位 A，用來重現多筆候選。
+
+### 鎖定金幣（Freeze Value）
+
+1. 在新啟動的 TestGame 依前一節操作 `scan 100`、`spend`、`next 99`，確認唯一候選是金幣。
+2. 在 GameTrainer 輸入 `freeze 120`。回到 TestGame 輸入 `spend`，金幣會維持 `120`。輸入 `spend-both` 時，仍可降低干擾欄位 A。
+3. 在 GameTrainer 輸入 `stop`。再到 TestGame 輸入 `spend`，金幣會降為 `119`。
+
+GameTrainer 會顯示目前的鎖定狀態。鎖定中重複輸入 `freeze` 會保留原值，選取模式的一次金幣修改須等鎖定停止後才可使用。切換目標或離開 GameTrainer 時會解除舊鎖定；TestGame 結束後，可輸入 `r` 刷新清單和狀態。
+
 ## 本機回歸驗收
 
 請使用 Windows 上的 PowerShell 7 和 .NET SDK 10，從專案根目錄執行下列指令。
@@ -92,6 +109,18 @@ pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV02
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV03
+```
+
+加上 `-IncludeV04` 可執行 Next Scan 驗收與前三版回歸，共 17 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV04
+```
+
+加上 `-IncludeV05` 可執行 Freeze Value 驗收與前四版回歸，共 19 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV05
 ```
 
 ## 常見問題

@@ -1,8 +1,8 @@
-function Read-TargetScreen([Diagnostics.Process]$selector) {
+function Read-InteractiveOutput([Diagnostics.Process]$child, [string]$lastLine) {
     $lines = [Collections.Generic.List[string]]::new()
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     do {
-        $read = $selector.StandardOutput.ReadLineAsync()
+        $read = $child.StandardOutput.ReadLineAsync()
         $remaining = [Math]::Max(1, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)
         if (-not $read.Wait([int]$remaining)) {
             break
@@ -11,12 +11,16 @@ function Read-TargetScreen([Diagnostics.Process]$selector) {
         if ($null -eq $line) {
             break
         }
-        if ($line -ceq '輸入 PID 選取，r 重新整理，q 離開。') {
+        if ($line -ceq $lastLine) {
             return ($lines -join [Environment]::NewLine)
         }
         $lines.Add($line)
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "未收到目標清單提示。$($lines -join ' ')"
+    throw "未收到預期主控台訊息 '$lastLine'。$($lines -join ' ')"
+}
+
+function Read-TargetScreen([Diagnostics.Process]$selector) {
+    Read-InteractiveOutput $selector '輸入 PID 選取，r 重新整理，q 離開。'
 }
 
 function Send-TargetInput([Diagnostics.Process]$selector, [string]$inputLine) {
@@ -25,8 +29,8 @@ function Send-TargetInput([Diagnostics.Process]$selector, [string]$inputLine) {
     Read-TargetScreen $selector
 }
 
-function Start-TargetSelector {
-    $start = [Diagnostics.ProcessStartInfo]::new($trainerExe)
+function Start-InteractiveFixture([string]$executable, [string[]]$arguments = @()) {
+    $start = [Diagnostics.ProcessStartInfo]::new($executable)
     $start.WorkingDirectory = $workRoot
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -35,18 +39,24 @@ function Start-TargetSelector {
     $start.RedirectStandardError = $true
     $start.StandardOutputEncoding = [Text.Encoding]::UTF8
     $start.StandardErrorEncoding = [Text.Encoding]::UTF8
-    $start.ArgumentList.Add('--targets')
+    foreach ($argument in $arguments) {
+        $start.ArgumentList.Add($argument)
+    }
     [Diagnostics.Process]::Start($start)
 }
 
-function Complete-TargetSelector([Diagnostics.Process]$selector, $stderr) {
-    $selector.StandardInput.WriteLine('q')
-    $selector.StandardInput.Close()
-    if (-not $selector.WaitForExit(5000)) {
-        throw '目標選擇未在 q 後結束。'
+function Start-TargetSelector {
+    Start-InteractiveFixture $trainerExe @('--targets')
+}
+
+function Complete-InteractiveFixture([Diagnostics.Process]$child, $stderr) {
+    $child.StandardInput.WriteLine('q')
+    $child.StandardInput.Close()
+    if (-not $child.WaitForExit(5000)) {
+        throw '測試程序未在 q 後結束。'
     }
     [pscustomobject]@{
-        ExitCode = $selector.ExitCode
+        ExitCode = $child.ExitCode
         Stdout   = ''
         Stderr   = $stderr.GetAwaiter().GetResult().Trim()
     }
@@ -103,7 +113,7 @@ function Invoke-V02TargetChecks {
             $afterExit -notmatch "(?m)^PID: $secondPid " -and $afterExit -match "(?m)^PID: $firstPid " -and
             $rejectedOld -match '無法選取該 PID'
 
-        $selectionResult = Complete-TargetSelector $selector $stderr
+        $selectionResult = Complete-InteractiveFixture $selector $stderr
         $selectionDetail = if ($selectionPassed) { '兩個登記可區分，選取及切換未改值。' } else { $listed + ' ' + $selectedSecond + ' ' + $selectedFirst }
         $invalidDetail = if ($invalidPassed) { '異路徑複本與舊 PID 均遭拒，刷新清除已退出的選取。' } else { $rejectedCopy + ' ' + $afterExit + ' ' + $rejectedOld }
         Add-Check 'V02-TARGET-SELECT' '列出兩個自建目標並切換選取' $selectionResult 0 '^$' '^$' $selectionPassed $selectionDetail

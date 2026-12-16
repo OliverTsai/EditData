@@ -1,0 +1,249 @@
+using System.Globalization;
+using System.IO.Pipes;
+using static GameTrainer.TestGameFields;
+
+namespace GameTrainer;
+
+internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCurrentTarget)
+{
+    private Field[] candidates = [];
+    private bool narrowedToCoins;
+    private (int Expected, int Desired)? pendingWrite;
+    private (NamedPipeClientStream Connection, int Value)? freeze;
+
+    internal int? FrozenValue => freeze?.Value;
+
+    internal void Handle(string verb, string input)
+    {
+        switch (verb)
+        {
+            case "scan":
+            case "next":
+                Search(input, next: verb == "next");
+                break;
+            case "set":
+                PrepareWrite(input);
+                break;
+            case "freeze":
+                StartFreeze(input);
+                break;
+            case "stop" when input.Length == 0:
+                if (!StopFreeze())
+                {
+                    Console.WriteLine("目前沒有金幣鎖定。");
+                }
+                break;
+            case "confirm" when input.Length == 0:
+                ConfirmWrite();
+                break;
+            case "cancel" when input.Length == 0:
+                pendingWrite = null;
+                Console.WriteLine("已取消待確認的修改。");
+                break;
+            default:
+                Console.WriteLine("請單獨輸入 confirm、cancel 或 stop。");
+                break;
+        }
+    }
+
+    private void Search(string input, bool next)
+    {
+        Fields fields = next ? candidates.Aggregate((Fields)0, (keys, field) => keys | field.Key) : Fields.All;
+        ClearSearch();
+        if (!TryParseValue(input, out int value))
+        {
+            Console.WriteLine("搜尋值無效。請輸入 Int32 範圍內的十進位整數（-2147483648 至 2147483647）。");
+            return;
+        }
+        if (fields == 0)
+        {
+            Console.WriteLine("沒有有效候選。請先使用 scan 重新初搜。");
+            return;
+        }
+
+        Field[] snapshot;
+        try
+        {
+            snapshot = source.ReadAsync(fields).GetAwaiter().GetResult();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Console.WriteLine("無法讀取搜尋欄位。請重新整理並確認已選取同次建置的 TestGame。");
+            return;
+        }
+        if (!isCurrentTarget())
+        {
+            Console.WriteLine("搜尋期間 TestGame 已失效。請重新整理並選取目標。");
+            return;
+        }
+
+        candidates = snapshot.Where(field => field.Value == value).ToArray();
+        string label = next ? "下一次搜尋" : "第一次搜尋";
+        Console.WriteLine($"{label} {value}：{candidates.Length} 筆符合。");
+        foreach (Field field in candidates)
+        {
+            Console.WriteLine($"  {field.Id} | {field.Name} | 值 {field.Value}");
+        }
+        if (!next)
+        {
+            return;
+        }
+
+        narrowedToCoins = candidates is [{ Key: Fields.Coins }];
+        Console.WriteLine(candidates.Length switch
+        {
+            0 => "沒有符合的候選。請使用 scan 重新初搜。",
+            1 when narrowedToCoins => "已確認唯一候選為 TestGame 的金幣欄位。輸入 set <Int32> 準備修改。",
+            1 => "唯一候選不是 TestGame 的金幣欄位。請使用 scan 重新初搜。",
+            _ => "候選仍有多筆。請改變 TestGame 的值後再執行 next。",
+        });
+    }
+
+    private void PrepareWrite(string input)
+    {
+        pendingWrite = null;
+        if (freeze is not null)
+        {
+            Console.WriteLine("金幣鎖定中。請先輸入 stop。");
+            return;
+        }
+        if (!TryParseValue(input, out int desired))
+        {
+            Console.WriteLine("修改值無效。請輸入 Int32 範圍內的十進位整數。");
+            return;
+        }
+        if (!narrowedToCoins)
+        {
+            Console.WriteLine("請先使用 next 將候選縮小到唯一的金幣欄位。");
+            return;
+        }
+
+        int expected = candidates[0].Value;
+        pendingWrite = (expected, desired);
+        Console.WriteLine($"待確認金幣修改: {expected} -> {desired}。輸入 confirm 確認，或 cancel 取消。");
+    }
+
+    private void ConfirmWrite()
+    {
+        if (pendingWrite is not { } write)
+        {
+            Console.WriteLine("沒有待確認的金幣修改。");
+            return;
+        }
+
+        ClearSearch();
+        if (!isCurrentTarget())
+        {
+            Console.WriteLine("目標已失效。請重新選取 TestGame 並初搜。");
+            return;
+        }
+
+        try
+        {
+            (WriteStatus status, int actual) = source.WriteCoinsAsync(write.Expected, write.Desired).GetAwaiter().GetResult();
+            if (status == WriteStatus.Changed && actual == write.Desired)
+            {
+                Console.WriteLine($"金幣修改完成: {write.Expected} -> {write.Desired}，回讀: {actual}。");
+            }
+            else if (status == WriteStatus.Stale)
+            {
+                Console.WriteLine($"金幣已變為 {actual}。請使用 scan 重新初搜。");
+            }
+            else if (status == WriteStatus.Frozen)
+            {
+                Console.WriteLine("金幣鎖定中。停止鎖定後請使用 scan 重新初搜。");
+            }
+            else
+            {
+                Console.WriteLine($"回讀值 {actual} 與預期 {write.Desired} 不符。請使用 scan 重新初搜。");
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Console.WriteLine("未能取得修改回讀結果。請使用 scan 確認目前值。");
+        }
+    }
+
+    private void StartFreeze(string input)
+    {
+        if (freeze is { } current)
+        {
+            Console.WriteLine($"金幣已鎖定為 {current.Value}。輸入 stop 可解除。");
+            return;
+        }
+        if (!TryParseValue(input, out int desired))
+        {
+            Console.WriteLine("鎖定值無效。請輸入 Int32 範圍內的十進位整數。");
+            return;
+        }
+        if (!narrowedToCoins)
+        {
+            Console.WriteLine("請先使用 next 將候選縮小到唯一的金幣欄位。");
+            return;
+        }
+        if (!isCurrentTarget())
+        {
+            ClearSearch();
+            Console.WriteLine("目標已失效。請重新選取 TestGame 並初搜。");
+            return;
+        }
+
+        pendingWrite = null;
+        try
+        {
+            (WriteStatus status, int actual, NamedPipeClientStream? connection) =
+                source.StartFreezeAsync(candidates[0].Value, desired).GetAwaiter().GetResult();
+            if (connection is not null)
+            {
+                freeze = (connection, actual);
+                candidates[0] = candidates[0] with { Value = actual };
+                Console.WriteLine($"金幣鎖定已啟用: {actual}。");
+                return;
+            }
+
+            ClearSearch();
+            Console.WriteLine(status == WriteStatus.Stale
+                ? $"金幣已變為 {actual}。請使用 scan 重新初搜。"
+                : $"未能確認鎖定值。TestGame 回報 {actual}，請使用 scan 重新初搜。");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Console.WriteLine("未能啟用鎖定。請確認 TestGame 正在執行且未被另一個工作階段鎖定。");
+        }
+    }
+
+    internal bool StopFreeze()
+    {
+        if (freeze is not { } current)
+        {
+            return false;
+        }
+        freeze = null;
+        using (current.Connection)
+        {
+            try
+            {
+                if (isCurrentTarget())
+                {
+                    TestGameFields.StopFreezeAsync(current.Connection).GetAwaiter().GetResult();
+                }
+                Console.WriteLine("金幣鎖定已停止。");
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                Console.WriteLine("鎖定連線已關閉，未取得 TestGame 的停止回覆。");
+            }
+        }
+        return true;
+    }
+
+    private void ClearSearch()
+    {
+        candidates = [];
+        narrowedToCoins = false;
+        pendingWrite = null;
+    }
+
+    private static bool TryParseValue(string value, out int parsed) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+}

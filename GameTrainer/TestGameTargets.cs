@@ -6,11 +6,12 @@ namespace GameTrainer;
 internal static class TestGameTargets
 {
     private sealed record Target(int ProcessId, long CreationTime, Guid InstanceId);
+    private sealed record Selection(Target Target, TestGameScanSession Scan);
 
     internal static int Run(string testGamePath)
     {
         string directory = Path.Combine(Path.GetDirectoryName(testGamePath)!, ".testgame-sessions");
-        Target? selected = null;
+        Selection? selection = null;
 
         try
         {
@@ -29,10 +30,15 @@ internal static class TestGameTargets
                     Console.WriteLine($"PID: {target.ProcessId} | 執行個體: {target.InstanceId:N}");
                 }
 
-                Console.WriteLine(selected is null
+                Console.WriteLine(selection is null
                     ? "目前選取: 無"
-                    : $"目前選取: PID {selected.ProcessId} | 執行個體: {selected.InstanceId:N}");
+                    : $"目前選取: PID {selection.Target.ProcessId} | 執行個體: {selection.Target.InstanceId:N}");
                 Console.WriteLine("輸入 scan <Int32> 對目前選取的 TestGame 執行第一次搜尋。");
+                Console.WriteLine("輸入 next <Int32> 篩選候選，set <Int32> 準備修改，confirm 確認，cancel 取消。");
+                Console.WriteLine(selection?.Scan.FrozenValue is int frozen
+                    ? $"金幣鎖定: 已啟用（{frozen}）。"
+                    : "金幣鎖定: 未啟用。");
+                Console.WriteLine("輸入 freeze <Int32> 鎖定已確認的金幣，stop 停止。");
                 Console.WriteLine("輸入 PID 選取，r 重新整理，q 離開。");
 
                 string? input = Console.ReadLine()?.Trim();
@@ -42,17 +48,26 @@ internal static class TestGameTargets
                 }
 
                 Target[] refreshed = GetTargets(directory, testGamePath);
-                if (selected is not null && !refreshed.Contains(selected))
+                if (selection is not null && !refreshed.Contains(selection.Target))
                 {
-                    selected = null;
+                    selection.Scan.StopFreeze();
+                    selection = null;
                     Console.WriteLine("原選取的 TestGame 已失效。");
                 }
 
                 string[] command = input.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
-                if (command.Length > 0 && command[0].Equals("scan", StringComparison.OrdinalIgnoreCase))
+                string? verb = command.FirstOrDefault()?.ToLowerInvariant();
+                if (verb is "scan" or "next" or "set" or "confirm" or "cancel" or "freeze" or "stop")
                 {
                     string value = command.Length == 2 ? command[1] : string.Empty;
-                    PrintFirstScan(selected, testGamePath, value);
+                    if (selection is null)
+                    {
+                        Console.WriteLine("請先選取本機 TestGame，再用 scan 重新初搜。");
+                    }
+                    else
+                    {
+                        selection.Scan.Handle(verb, value);
+                    }
                 }
                 else if (!input.Equals("r", StringComparison.OrdinalIgnoreCase))
                 {
@@ -60,15 +75,23 @@ internal static class TestGameTargets
                     {
                         // A reused PID must not select a different instance from the one shown.
                         Target? displayed = Array.Find(targets, target => target.ProcessId == processId);
-                        selected = displayed is not null && refreshed.Contains(displayed) ? displayed : null;
-                        if (selected is null)
+                        if (displayed is null || !refreshed.Contains(displayed))
                         {
+                            selection?.Scan.StopFreeze();
+                            selection = null;
                             Console.WriteLine("無法選取該 PID。請重新整理並選擇列出的本機 TestGame。");
+                        }
+                        else if (displayed != selection?.Target)
+                        {
+                            selection?.Scan.StopFreeze();
+                            selection = new Selection(displayed, new TestGameScanSession(
+                                new TestGameFields(displayed.ProcessId, displayed.InstanceId),
+                                () => IsCurrentTestGame(displayed, testGamePath)));
                         }
                     }
                     else
                     {
-                        Console.WriteLine("請輸入清單中的 PID、scan <Int32>、r 或 q。");
+                        Console.WriteLine("請輸入清單中的 PID 或畫面上的命令。");
                     }
                 }
 
@@ -80,42 +103,9 @@ internal static class TestGameTargets
             Console.Error.WriteLine("無法讀取本機 TestGame 登記。請確認建置輸出目錄可存取。");
             return 1;
         }
-    }
-
-    private static void PrintFirstScan(Target? selected, string testGamePath, string input)
-    {
-        if (!int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+        finally
         {
-            Console.WriteLine("搜尋值無效。請輸入 Int32 範圍內的十進位整數（-2147483648 至 2147483647）。");
-            return;
-        }
-        if (selected is null)
-        {
-            Console.WriteLine("請先選取本機 TestGame。");
-            return;
-        }
-
-        TestGameFirstScan.Field[] matches;
-        try
-        {
-            matches = TestGameFirstScan.FindAsync(selected.ProcessId, selected.InstanceId, value).GetAwaiter().GetResult();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
-        {
-            Console.WriteLine("無法讀取搜尋欄位。請重新整理並確認已選取同次建置的 TestGame。");
-            return;
-        }
-
-        if (!IsCurrentTestGame(selected, testGamePath))
-        {
-            Console.WriteLine("搜尋期間 TestGame 已失效。請重新整理並選取目標。");
-            return;
-        }
-
-        Console.WriteLine($"第一次搜尋 {value}：{matches.Length} 筆符合。");
-        foreach (TestGameFirstScan.Field field in matches)
-        {
-            Console.WriteLine($"  {field.Id} | {field.Name} | 值 {field.Value}");
+            selection?.Scan.StopFreeze();
         }
     }
 

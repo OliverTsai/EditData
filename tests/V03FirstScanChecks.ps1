@@ -38,7 +38,7 @@ function Invoke-V03FirstScanChecks {
             (@($empty, $blank, $tooLarge, $tooSmall, $minimum, $unselected, $exited) -join [Environment]::NewLine) -notmatch $rows -and
             $firstScreen -ceq $repeated -and $coinWasUnchanged
 
-        $result = Complete-TargetSelector $selector $stderr
+        $result = Complete-InteractiveFixture $selector $stderr
         $matchDetail = if ($matchesPassed) { '100 恰好符合金幣與干擾欄位 A。99 只符合干擾欄位 B，金幣未變更。' } else { "$selected $firstScreen $other" }
         $emptyDetail = if ($emptyPassed) { '零筆、空白、Int32 邊界、未選取及退出後搜尋均符合預期，未顯示舊候選。' } else {
             "$empty $blank $tooLarge $tooSmall $minimum $unselected $exited $repeated"

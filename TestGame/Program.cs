@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -25,11 +26,14 @@ internal static class Program
         try
         {
             Marshal.WriteInt32(coinAddress, InitialCoins);
+            var fields = new PublishedFields(coinAddress);
             Guid instanceId = Guid.NewGuid();
             using FileStream? registration = RegisterSession(instanceId);
             if (registration is not null)
             {
-                publishedFields = PublishedFields.ServeAsync(instanceId, coinAddress, cancellation.Token);
+                publishedFields = Task.WhenAll(
+                    fields.ServeAsync(instanceId, cancellation.Token),
+                    fields.ServeFreezeAsync(instanceId, cancellation.Token));
             }
 
             Console.WriteLine("=== TestGame ===");
@@ -38,12 +42,33 @@ internal static class Program
             Console.WriteLine($"金幣初始值: {InitialCoins}");
             Console.WriteLine("請保持此程式執行，並將上面的 PID 與位址交給 GameTrainer。");
             Console.WriteLine($"dotnet run --project .\\GameTrainer\\GameTrainer.csproj -- {Environment.ProcessId} 0x{coinAddress:X}");
+            Console.WriteLine("輸入 spend 花一枚金幣，spend-both 同時降低干擾欄位 A，q 離開。");
             Console.WriteLine("按 Ctrl+C 結束。\n");
 
+            var commands = new ConcurrentQueue<string>();
+            _ = Task.Run(() => ReadCommands(commands));
             int previousCoins = InitialCoins;
 
             while (!cancellation.IsCancellationRequested)
             {
+                if (commands.TryDequeue(out string? command))
+                {
+                    switch (command)
+                    {
+                        case "q":
+                            return 0;
+                        case "spend":
+                        case "spend-both":
+                            fields.Spend(includeDecoy: command == "spend-both");
+                            break;
+                        case "":
+                            break;
+                        default:
+                            Console.WriteLine("請輸入 spend、spend-both 或 q。");
+                            break;
+                    }
+                }
+
                 int currentCoins = Marshal.ReadInt32(coinAddress);
 
                 if (currentCoins != previousCoins)
@@ -68,6 +93,26 @@ internal static class Program
             {
                 Marshal.FreeHGlobal(coinAddress);
             }
+        }
+    }
+
+    private static void ReadCommands(ConcurrentQueue<string> commands)
+    {
+        try
+        {
+            while (Console.ReadLine() is string input)
+            {
+                string command = input.Trim().ToLowerInvariant();
+                commands.Enqueue(command);
+                if (command == "q")
+                {
+                    break;
+                }
+            }
+        }
+        catch (IOException)
+        {
+            // The game still supports Ctrl+C when console input is unavailable.
         }
     }
 
