@@ -37,7 +37,7 @@ dotnet build .\GameTrainer.sln
    金幣初始值: 100
    ```
 
-3. 保持 `TestGame` 執行，在第二個 PowerShell 視窗輸入實際 PID 與位址：
+3. 保持 `TestGame` 執行，整行複製它顯示的 `dotnet run` 指令，貼到工作目錄同為專案根目錄的第二個 PowerShell 視窗。也可以手動輸入當次的 PID 與位址。
 
    ```powershell
    dotnet run --project .\GameTrainer\GameTrainer.csproj -- 12345 0x1ABCDEF0123
@@ -58,6 +58,16 @@ dotnet build .\GameTrainer.sln
 
 5. 回到第一個視窗按 `Ctrl+C` 結束測試遊戲。
 
+## 搜尋與選取 TestGame
+
+保持同一建置配置的 TestGame 執行，在另一個 PowerShell 視窗從專案根目錄啟動選取模式。
+
+```powershell
+dotnet run --project .\GameTrainer\GameTrainer.csproj -- --targets
+```
+
+清單會顯示已登記的本機 TestGame 的 PID 和執行個體識別碼。輸入清單中的 PID 即可選取，輸入 `r` 重新整理，輸入 `q` 離開。選取只在這次工作階段有效，且不會讀寫金幣。目標退出後，下次重新整理或選取時會清除舊選取。
+
 ## 本機回歸驗收
 
 請使用 Windows 上的 PowerShell 7 和 .NET SDK 10，從專案根目錄執行下列指令。
@@ -67,6 +77,12 @@ pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1
 ```
 
 [回歸腳本](./tests/Invoke-V01Acceptance.ps1) 會在儲存庫外的獨立暫存工作樹重建方案，只使用本次啟動的 TestGame 驗證 10 項 `V01-*` 案例。輸出包含每項判定、實際訊息、實際與預期結束碼。全部通過時腳本回傳 `0`，任何案例失敗、受阻或清理失敗則回傳 `1`。
+
+加上 `-IncludeV02`，可同時執行 v0.2 的可複製命令、程序選取及無效目標案例，共 13 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV02
+```
 
 ## 常見問題
 

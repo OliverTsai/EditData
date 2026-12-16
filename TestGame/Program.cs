@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -23,12 +24,14 @@ internal static class Program
         try
         {
             Marshal.WriteInt32(coinAddress, InitialCoins);
+            using FileStream? registration = RegisterSession();
 
             Console.WriteLine("=== TestGame ===");
             Console.WriteLine($"PID: {Environment.ProcessId}");
             Console.WriteLine($"金幣位址: 0x{coinAddress:X}");
             Console.WriteLine($"金幣初始值: {InitialCoins}");
             Console.WriteLine("請保持此程式執行，並將上面的 PID 與位址交給 GameTrainer。");
+            Console.WriteLine($"dotnet run --project .\\GameTrainer\\GameTrainer.csproj -- {Environment.ProcessId} 0x{coinAddress:X}");
             Console.WriteLine("按 Ctrl+C 結束。\n");
 
             int previousCoins = InitialCoins;
@@ -51,6 +54,33 @@ internal static class Program
         finally
         {
             Marshal.FreeHGlobal(coinAddress);
+        }
+    }
+
+    private static FileStream? RegisterSession()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        try
+        {
+            using Process process = Process.GetCurrentProcess();
+            long creationTime = process.StartTime.ToFileTimeUtc();
+            string directory = Path.Combine(AppContext.BaseDirectory, ".testgame-sessions");
+            Directory.CreateDirectory(directory);
+            string fileName = FormattableString.Invariant($"{process.Id}-{creationTime}-{Guid.NewGuid():N}.session");
+
+            // The registration belongs to this invocation and is removed when the handle closes.
+            return new FileStream(Path.Combine(directory, fileName), FileMode.CreateNew,
+                FileAccess.Write, FileShare.Read, bufferSize: 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine("無法登記本機 TestGame。仍可使用手動 PID 與位址模式。");
+            return null;
         }
     }
 }

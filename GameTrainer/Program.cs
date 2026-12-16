@@ -11,10 +11,8 @@ internal static class Program
     private const int NewCoinValue = 9999;
     private const int IntegerSize = sizeof(int);
     private const string TestGameExecutable = "TestGame.exe";
-    private const uint Win32PathFormat = 0;
-    private const int ImagePathCapacity = 32768;
     private const uint ProcessSignaled = 0;
-    private const uint ProcessNotSignaled = 0x00000102;
+    internal const uint ProcessNotSignaled = 0x00000102;
 
     private static int Main(string[] args)
     {
@@ -23,6 +21,14 @@ internal static class Program
         if (!OperatingSystem.IsWindows())
         {
             return Fail("此範例只支援 Windows。");
+        }
+
+        if (args is ["--targets"])
+        {
+            string? testGamePath = GetExpectedTestGamePath();
+            return testGamePath is null
+                ? Fail("無法確認本專案的 TestGame 路徑。請從方案建置輸出執行兩個程式。")
+                : TestGameTargets.Run(testGamePath);
         }
 
         if (args.Length != 2 || !int.TryParse(args[0], out int processId) || processId <= 0)
@@ -68,16 +74,14 @@ internal static class Program
             return FailWin32("無法確認目標程序是否仍在執行");
         }
 
-        var imagePath = new StringBuilder(ImagePathCapacity);
-        uint imagePathLength = (uint)imagePath.Capacity;
-
         // Check the same handle used for memory access so the PID cannot change targets afterward.
-        if (!NativeMethods.QueryFullProcessImageName(processHandle, Win32PathFormat, imagePath, ref imagePathLength))
+        string? imagePath = NativeMethods.GetProcessImagePath(processHandle);
+        if (imagePath is null)
         {
             return FailProcessOperation(processHandle, "無法確認目標程序的執行檔路徑");
         }
 
-        if (!string.Equals(imagePath.ToString(), expectedImagePath, StringComparison.Ordinal))
+        if (!string.Equals(imagePath, expectedImagePath, StringComparison.Ordinal))
         {
             return Fail("目標不是本專案的 TestGame。請使用對應建置輸出中的 TestGame.exe 所顯示的 PID。");
         }
@@ -218,6 +222,15 @@ internal enum ProcessAccessRights : uint
 
 internal static class NativeMethods
 {
+    internal static string? GetProcessImagePath(SafeProcessHandle process)
+    {
+        const uint Win32PathFormat = 0;
+        const int ImagePathCapacity = 32768;
+        var path = new StringBuilder(ImagePathCapacity);
+        uint length = (uint)path.Capacity;
+        return QueryFullProcessImageName(process, Win32PathFormat, path, ref length) ? path.ToString() : null;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern SafeProcessHandle OpenProcess(
         ProcessAccessRights desiredAccess,
@@ -229,11 +242,20 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool QueryFullProcessImageName(
+    private static extern bool QueryFullProcessImageName(
         SafeProcessHandle process,
         uint flags,
         [Out] StringBuilder executablePath,
         ref uint pathLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetProcessTimes(
+        SafeProcessHandle process,
+        out System.Runtime.InteropServices.ComTypes.FILETIME creationTime,
+        out System.Runtime.InteropServices.ComTypes.FILETIME exitTime,
+        out System.Runtime.InteropServices.ComTypes.FILETIME kernelTime,
+        out System.Runtime.InteropServices.ComTypes.FILETIME userTime);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
