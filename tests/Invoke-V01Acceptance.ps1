@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$IncludeV02, [switch]$IncludeV03, [switch]$IncludeV04, [switch]$IncludeV05, [switch]$IncludeV06)
+param([switch]$IncludeV02, [switch]$IncludeV03, [switch]$IncludeV04, [switch]$IncludeV05, [switch]$IncludeV06, [switch]$IncludeV10)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,31 +18,37 @@ $caseCounts = [ordered]@{
     'V01-CLEANUP'     = 2
     'V01-SCOPE'       = 4
 }
-if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
     $caseCounts['V02-COPY-COMMAND'] = 1
     $caseCounts['V02-TARGET-SELECT'] = 1
     $caseCounts['V02-TARGET-INVALID'] = 1
     . (Join-Path $PSScriptRoot 'V02TargetChecks.ps1')
 }
-if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
     $caseCounts['V03-FIRST-MATCH'] = 1
     $caseCounts['V03-FIRST-EMPTY'] = 1
     . (Join-Path $PSScriptRoot 'V03FirstScanChecks.ps1')
 }
-if ($IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+if ($IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
     $caseCounts['V04-NEXT-NARROW'] = 1
     $caseCounts['V04-NEXT-AMBIGUOUS'] = 1
     . (Join-Path $PSScriptRoot 'V04NextScanChecks.ps1')
 }
-if ($IncludeV05 -or $IncludeV06) {
+if ($IncludeV05 -or $IncludeV06 -or $IncludeV10) {
     $caseCounts['V05-FREEZE-STOP'] = 1
     $caseCounts['V05-FREEZE-CLEANUP'] = 1
     . (Join-Path $PSScriptRoot 'V05FreezeChecks.ps1')
 }
-if ($IncludeV06) {
+if ($IncludeV06 -or $IncludeV10) {
     $caseCounts['V06-POINTER-RELOCATE'] = 1
     $caseCounts['V06-POINTER-INVALID'] = 1
     . (Join-Path $PSScriptRoot 'V06LocationChecks.ps1')
+}
+if ($IncludeV10) {
+    $caseCounts['V10-GUI-SEARCH'] = 1
+    $caseCounts['V10-GUI-STATE'] = 1
+    $caseCounts['V10-GUI-RECOVERY'] = 1
+    . (Join-Path $PSScriptRoot 'V10WinFormsChecks.ps1')
 }
 $results = @{}
 foreach ($caseId in $caseCounts.Keys) {
@@ -227,18 +233,20 @@ try {
         throw '找不到 dotnet。請安裝 .NET SDK 10，並確認 dotnet 在 PATH 中。'
     }
     Copy-Item -LiteralPath (Join-Path $repoRoot 'GameTrainer.sln') -Destination $workRoot
-    foreach ($project in @('GameTrainer', 'TestGame')) {
+    foreach ($project in @('GameTrainer', 'TestGame', 'GameTrainer.WinForms')) {
         Copy-ProjectInputs (Join-Path $repoRoot $project) (Join-Path $workRoot $project)
     }
 
     $build = Invoke-CapturedProcess $dotnet @('build', '.\GameTrainer.sln') 60000
     $trainerExe = Join-Path $workRoot 'GameTrainer\bin\Debug\net10.0\GameTrainer.exe'
     $testGameExe = Join-Path $workRoot 'TestGame\bin\Debug\net10.0\TestGame.exe'
+    $guiExe = Join-Path $workRoot 'GameTrainer.WinForms\bin\Debug\net10.0-windows\GameTrainer.WinForms.exe'
     $hasOutputs = (Test-Path -LiteralPath $trainerExe -PathType Leaf) -and
-                  (Test-Path -LiteralPath $testGameExe -PathType Leaf)
+                  (Test-Path -LiteralPath $testGameExe -PathType Leaf) -and
+                  (Test-Path -LiteralPath $guiExe -PathType Leaf)
     Add-Check 'V01-BUILD' '暫存工作樹的預設方案建置' $build 0 '(?s).*' '(?s).*' $hasOutputs
     if (-not $results['V01-BUILD'][0].Passed) {
-        throw '建置未產生本輪兩個執行檔，無法進行執行驗收。'
+        throw '建置未產生本輪方案的執行檔，無法進行執行驗收。'
     }
 
     $game = Start-LocalTestGame $testGameExe 'approved'
@@ -299,20 +307,23 @@ try {
     Add-Check 'V01-PROCESS' '已退出的 TestGame，保留原程序控制代碼' $stale 1 '^$' '^目標程序已結束'
     Add-Check 'V01-CLEANUP' '舊 PID 和位址遭拒' $stale 1 '^$' '^目標程序已結束'
 
-    if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+    if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
         Invoke-V02TargetChecks
     }
-    if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+    if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
         Invoke-V03FirstScanChecks
     }
-    if ($IncludeV04 -or $IncludeV05 -or $IncludeV06) {
+    if ($IncludeV04 -or $IncludeV05 -or $IncludeV06 -or $IncludeV10) {
         Invoke-V04NextScanChecks
     }
-    if ($IncludeV05 -or $IncludeV06) {
+    if ($IncludeV05 -or $IncludeV06 -or $IncludeV10) {
         Invoke-V05FreezeChecks
     }
-    if ($IncludeV06) {
+    if ($IncludeV06 -or $IncludeV10) {
         Invoke-V06LocationChecks
+    }
+    if ($IncludeV10) {
+        Invoke-V10WinFormsChecks
     }
 } catch {
     $runError = $_.Exception.Message
@@ -376,7 +387,9 @@ if ($runError) {
 foreach ($problem in $cleanupErrors) {
     Write-Output "清理失敗 $problem"
 }
-$suiteLabel = if ($IncludeV06) {
+$suiteLabel = if ($IncludeV10) {
+    'v0.1 至 v1.0 驗收結果'
+} elseif ($IncludeV06) {
     'v0.1 至 v0.6 驗收結果'
 } elseif ($IncludeV05) {
     'v0.1 至 v0.5 驗收結果'

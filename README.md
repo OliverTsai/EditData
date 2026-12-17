@@ -1,9 +1,10 @@
-# GameTrainer MVP
+# GameTrainer
 
 這是一個只用於本專案 `TestGame` 的 Windows 記憶體讀寫與測試欄位搜尋示範。
 
 - `TestGame` 配置初始值為 `100` 的金幣，顯示程序 PID 與位址，並提供 First Scan 所用的本機測試欄位。
 - `GameTrainer` 確認目標是對應建置輸出的 `TestGame.exe`。手動模式將指定位址的 32 位元整數改為 `9999` 並回讀驗證。選取模式可以搜尋 TestGame 提供的欄位。
+- `GameTrainer.WinForms` 提供本機目標選取、初搜、次搜、確認修改、回讀、鎖定及重新定位。
 
 ## 需求
 
@@ -20,6 +21,28 @@ dotnet build .\GameTrainer.sln
 ```
 
 ## 執行與驗證
+
+### WinForms 圖形介面
+
+先建置方案。從專案根目錄開兩個終端機視窗，在第一個啟動 TestGame。
+
+```powershell
+dotnet run --no-build --project .\TestGame\TestGame.csproj
+```
+
+在第二個視窗啟動 GameTrainer 的圖形介面。
+
+```powershell
+dotnet run --no-build --project .\GameTrainer.WinForms\GameTrainer.WinForms.csproj
+```
+
+1. 在左側選取 TestGame 顯示的 PID。搜尋值輸入 `100`，按「初次搜尋」，畫面應列出金幣與干擾欄位 A，共兩筆。
+2. 在 TestGame 輸入 `spend`，確認金幣變成 `99`。回到同一個 GameTrainer 視窗，搜尋值輸入 `99`，按「再次搜尋」。畫面應只留下 `coins`。
+3. 修改值輸入 `4321`，按「預覽修改」。對照畫面上的原值與新值，再按「確認修改」。圖形介面和 TestGame 都會顯示回讀 `4321`。
+
+完成次搜並確認唯一候選是金幣後，可填入鎖定值並按「鎖定金幣」。按「停止鎖定」後，TestGame 可以繼續扣減金幣。重啟 TestGame 後，按「重新整理」、選取新 PID，再按「重新定位金幣」。
+
+### 命令列示範
 
 1. 在第一個 PowerShell 視窗啟動測試遊戲：
 
@@ -140,6 +163,12 @@ pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV05
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV06
+```
+
+在 Windows 桌面工作階段執行 `-IncludeV10`，可重跑前六版及實際視窗驗收，共 24 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV10
 ```
 
 ## 常見問題

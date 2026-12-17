@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TestGame", "TestGame\TestGa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameTrainer", "GameTrainer\GameTrainer.csproj", "{36B2C3F0-3DE2-459A-8B4C-286C6BDC0840}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameTrainer.WinForms", "GameTrainer.WinForms\GameTrainer.WinForms.csproj", "{06C60D91-4E46-40E6-9504-3906AC72FA26}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{36B2C3F0-3DE2-459A-8B4C-286C6BDC0840}.Release|x64.Build.0 = Release|Any CPU
 		{36B2C3F0-3DE2-459A-8B4C-286C6BDC0840}.Release|x86.ActiveCfg = Release|Any CPU
 		{36B2C3F0-3DE2-459A-8B4C-286C6BDC0840}.Release|x86.Build.0 = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|x64.Build.0 = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Debug|x86.Build.0 = Debug|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|Any CPU.Build.0 = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|x64.ActiveCfg = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|x64.Build.0 = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|x86.ActiveCfg = Release|Any CPU
+		{06C60D91-4E46-40E6-9504-3906AC72FA26}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

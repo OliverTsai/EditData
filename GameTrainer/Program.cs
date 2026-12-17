@@ -136,7 +136,7 @@ internal static class Program
         return 0;
     }
 
-    private static string? GetExpectedTestGamePath()
+    internal static string? GetExpectedTestGamePath(string projectName = "GameTrainer", string? testGameFramework = null)
     {
         var output = new DirectoryInfo(AppContext.BaseDirectory);
         DirectoryInfo? parent = output.Parent;
@@ -148,7 +148,7 @@ internal static class Program
         }
 
         // The SDK's isolated artifacts layout puts both project outputs under the same bin directory.
-        if (parent.Name == "GameTrainer")
+        if (parent.Name == projectName)
         {
             return Path.Combine(bin.FullName, "TestGame", output.Name, TestGameExecutable);
         }
@@ -156,12 +156,12 @@ internal static class Program
         // Default SDK layout: GameTrainer/bin/<configuration>/<framework>.
         DirectoryInfo? trainerProject = bin.Parent;
 
-        if (trainerProject?.Name != "GameTrainer" || trainerProject.Parent is not DirectoryInfo solution)
+        if (trainerProject?.Name != projectName || trainerProject.Parent is not DirectoryInfo solution)
         {
             return null;
         }
 
-        return Path.Combine(solution.FullName, "TestGame", "bin", parent.Name, output.Name, TestGameExecutable);
+        return Path.Combine(solution.FullName, "TestGame", "bin", parent.Name, testGameFramework ?? output.Name, TestGameExecutable);
     }
 
     private static bool TryParseAddress(string text, out nint address)

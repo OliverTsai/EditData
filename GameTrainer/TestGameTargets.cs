@@ -5,17 +5,19 @@ namespace GameTrainer;
 
 internal static class TestGameTargets
 {
-    private sealed record Target(int ProcessId, long CreationTime, Guid InstanceId);
+    internal sealed record Target(int ProcessId, long CreationTime, Guid InstanceId)
+    {
+        public override string ToString() => $"PID {ProcessId}  ·  {InstanceId:N}";
+    }
     private sealed record Selection(Target Target, TestGameScanSession Scan);
 
     internal static int Run(string testGamePath)
     {
-        string directory = Path.Combine(Path.GetDirectoryName(testGamePath)!, ".testgame-sessions");
         Selection? selection = null;
 
         try
         {
-            Target[] targets = GetTargets(directory, testGamePath);
+            Target[] targets = GetTargets(testGamePath);
 
             while (true)
             {
@@ -48,7 +50,7 @@ internal static class TestGameTargets
                     return 0;
                 }
 
-                Target[] refreshed = GetTargets(directory, testGamePath);
+                Target[] refreshed = GetTargets(testGamePath);
                 if (selection is not null && !refreshed.Contains(selection.Target))
                 {
                     selection.Scan.StopFreeze();
@@ -85,9 +87,7 @@ internal static class TestGameTargets
                         else if (displayed != selection?.Target)
                         {
                             selection?.Scan.StopFreeze();
-                            selection = new Selection(displayed, new TestGameScanSession(
-                                new TestGameFields(displayed.ProcessId, displayed.InstanceId),
-                                () => IsCurrentTestGame(displayed, testGamePath)));
+                            selection = new Selection(displayed, CreateSession(displayed, testGamePath));
                         }
                     }
                     else
@@ -110,8 +110,12 @@ internal static class TestGameTargets
         }
     }
 
-    private static Target[] GetTargets(string directory, string testGamePath)
+    internal static TestGameScanSession CreateSession(Target target, string testGamePath, Action<string>? report = null) =>
+        new(new TestGameFields(target.ProcessId, target.InstanceId), () => IsCurrentTestGame(target, testGamePath), report);
+
+    internal static Target[] GetTargets(string testGamePath)
     {
+        string directory = Path.Combine(Path.GetDirectoryName(testGamePath)!, ".testgame-sessions");
         var targets = new List<Target>();
 
         try
@@ -146,7 +150,7 @@ internal static class TestGameTargets
             .ToArray();
     }
 
-    private static bool IsCurrentTestGame(Target target, string testGamePath)
+    internal static bool IsCurrentTestGame(Target target, string testGamePath)
     {
         using SafeProcessHandle handle = NativeMethods.OpenProcess(
             ProcessAccessRights.QueryLimitedInformation | ProcessAccessRights.Synchronize,
