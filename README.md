@@ -89,6 +89,19 @@ dotnet run --project .\GameTrainer\GameTrainer.csproj -- --targets
 
 GameTrainer 會顯示目前的鎖定狀態。鎖定中重複輸入 `freeze` 會保留原值，選取模式的一次金幣修改須等鎖定停止後才可使用。切換目標或離開 GameTrainer 時會解除舊鎖定；TestGame 結束後，可輸入 `r` 刷新清單和狀態。
 
+### 重啟後重新定位金幣（Pointer／動態位置）
+
+1. 在 GameTrainer 選取本機 TestGame，輸入 `locate coins`，確認顯示當次金幣值。
+2. 結束 TestGame，再用下列指令啟動另一個測試配置。TestGame 會顯示本次 PID 和金幣測試位址。
+
+   ```powershell
+   dotnet run --project .\TestGame\TestGame.csproj -- --alternate-layout
+   ```
+
+3. 在 GameTrainer 輸入 `r`，選取新 PID，再輸入 `locate coins`。檢查當次顯示的金幣值，輸入 `set 4321` 預覽，再輸入 `confirm`。兩個程式應顯示回讀值 `4321`。
+
+可用 TestGame 的 `hide-coins` 暫停公開金幣欄位。GameTrainer 會拒絕定位和確認修改。用 `show-coins` 恢復後，請重新輸入 `locate coins`。已失效的修改預覽無法確認。
+
 ## 本機回歸驗收
 
 請使用 Windows 上的 PowerShell 7 和 .NET SDK 10，從專案根目錄執行下列指令。
@@ -121,6 +134,12 @@ pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV04
 
 ```powershell
 pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV05
+```
+
+加上 `-IncludeV06` 可執行重啟重新定位、失效識別碼與前五版回歸，共 21 項。
+
+```powershell
+pwsh -NoProfile -File .\tests\Invoke-V01Acceptance.ps1 -IncludeV06
 ```
 
 ## 常見問題

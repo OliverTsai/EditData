@@ -76,6 +76,13 @@ internal sealed partial class PublishedFields
         int desired = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(sizeof(int)));
         lock (gate)
         {
+            if (coinPublication is null)
+            {
+                response[0] = 4;
+                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(1), 0);
+                return false;
+            }
+
             int actual = Marshal.ReadInt32(coinAddress);
             response[0] = 1;
             if (actual == expected)

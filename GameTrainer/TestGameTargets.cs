@@ -39,6 +39,7 @@ internal static class TestGameTargets
                     ? $"金幣鎖定: 已啟用（{frozen}）。"
                     : "金幣鎖定: 未啟用。");
                 Console.WriteLine("輸入 freeze <Int32> 鎖定已確認的金幣，stop 停止。");
+                Console.WriteLine("輸入 locate coins 以欄位識別碼重新定位金幣。");
                 Console.WriteLine("輸入 PID 選取，r 重新整理，q 離開。");
 
                 string? input = Console.ReadLine()?.Trim();
@@ -57,7 +58,7 @@ internal static class TestGameTargets
 
                 string[] command = input.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
                 string? verb = command.FirstOrDefault()?.ToLowerInvariant();
-                if (verb is "scan" or "next" or "set" or "confirm" or "cancel" or "freeze" or "stop")
+                if (verb is "scan" or "next" or "set" or "confirm" or "cancel" or "freeze" or "stop" or "locate")
                 {
                     string value = command.Length == 2 ? command[1] : string.Empty;
                     if (selection is null)

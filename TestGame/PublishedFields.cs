@@ -10,6 +10,8 @@ internal sealed partial class PublishedFields
     private const byte DecoyA = 2;
     private const byte DecoyB = 4;
     private const byte ChangeCoins = 8;
+    private const byte LocateField = 9;
+    private const byte ChangeLocatedCoins = 10;
     private const int OtherDecoy = 99;
     private readonly nint coinAddress;
     private readonly object gate = new();
@@ -42,11 +44,13 @@ internal sealed partial class PublishedFields
     {
         try
         {
-            using var pipe = new NamedPipeServerStream($"GameTrainer.TestGame.v4.{instanceId:N}", PipeDirection.InOut,
+            using var pipe = new NamedPipeServerStream($"GameTrainer.TestGame.v6.{instanceId:N}", PipeDirection.InOut,
                 maxNumberOfServerInstances: 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             var header = new byte[1];
-            var request = new byte[2 * sizeof(int)];
-            var response = new byte[3 * sizeof(int)];
+            var writeRequest = new byte[2 * sizeof(int)];
+            var publication = new byte[PublicationSize];
+            var fieldId = new byte[32];
+            var response = new byte[1 + PublicationSize + sizeof(int)];
             while (!stopping.IsCancellationRequested)
             {
                 await pipe.WaitForConnectionAsync(stopping);
@@ -56,17 +60,35 @@ internal sealed partial class PublishedFields
                 {
                     await pipe.ReadExactlyAsync(header, exchange.Token);
                     byte operation = header[0];
-                    if (operation == ChangeCoins)
+                    if (operation is ChangeCoins or ChangeLocatedCoins)
                     {
-                        await pipe.ReadExactlyAsync(request, exchange.Token);
+                        Guid? requiredPublication = null;
+                        if (operation == ChangeLocatedCoins)
+                        {
+                            await pipe.ReadExactlyAsync(publication, exchange.Token);
+                            requiredPublication = new Guid(publication);
+                        }
+                        await pipe.ReadExactlyAsync(writeRequest, exchange.Token);
                         stopping.ThrowIfCancellationRequested();
-                        UpdateCoins(request, response);
+                        UpdateCoins(writeRequest, response, requiredPublication);
                         await pipe.WriteAsync(response.AsMemory(0, 1 + sizeof(int)), exchange.Token);
+                    }
+                    else if (operation == LocateField)
+                    {
+                        await pipe.ReadExactlyAsync(header, exchange.Token);
+                        int length = header[0];
+                        if (length == 0 || length > fieldId.Length)
+                        {
+                            continue;
+                        }
+                        await pipe.ReadExactlyAsync(fieldId.AsMemory(0, length), exchange.Token);
+                        Locate(fieldId.AsSpan(0, length), response);
+                        await pipe.WriteAsync(response, exchange.Token);
                     }
                     else if (operation is > 0 and <= (Coins | DecoyA | DecoyB))
                     {
                         ReadFields(operation, response);
-                        await pipe.WriteAsync(response, exchange.Token);
+                        await pipe.WriteAsync(response.AsMemory(0, 1 + 3 * sizeof(int)), exchange.Token);
                     }
                     else
                     {
@@ -101,31 +123,44 @@ internal sealed partial class PublishedFields
 
     private void ReadFields(byte fields, byte[] response)
     {
-        // The fixed slots are coins, decoy A, and decoy B. Unrequested slots are empty.
+        // The availability flags precede the fixed slots for coins, decoy A, and decoy B.
         Array.Clear(response);
         lock (gate)
         {
+            if (coinPublication is null)
+            {
+                fields &= DecoyA | DecoyB;
+            }
+            response[0] = fields;
             if ((fields & Coins) != 0)
             {
-                BinaryPrimitives.WriteInt32LittleEndian(response, Marshal.ReadInt32(coinAddress));
+                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(1), Marshal.ReadInt32(coinAddress));
             }
             if ((fields & DecoyA) != 0)
             {
-                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(sizeof(int)), decoyA);
+                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(1 + sizeof(int)), decoyA);
             }
             if ((fields & DecoyB) != 0)
             {
-                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(2 * sizeof(int)), OtherDecoy);
+                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(1 + 2 * sizeof(int)), OtherDecoy);
             }
         }
     }
 
-    private void UpdateCoins(byte[] request, byte[] response)
+    private void UpdateCoins(byte[] request, byte[] response, Guid? requiredPublication)
     {
         int expected = BinaryPrimitives.ReadInt32LittleEndian(request);
         int desired = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(sizeof(int)));
         lock (gate)
         {
+            if (coinPublication is null ||
+                (requiredPublication is Guid previous && coinPublication != previous))
+            {
+                response[0] = 4;
+                BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(1), 0);
+                return;
+            }
+
             int actual = Marshal.ReadInt32(coinAddress);
             response[0] = 1; // The expected value no longer matches.
             if (frozenCoins is not null)

@@ -1,12 +1,13 @@
-function Start-ScanGame {
-    $game = Start-InteractiveFixture $testGameExe
+function Start-ScanGame([string[]]$arguments = @()) {
+    $game = Start-InteractiveFixture $testGameExe $arguments
     $ownedGames.Add($game)
     $stderr = $game.StandardError.ReadToEndAsync()
     $banner = Read-InteractiveOutput $game '按 Ctrl+C 結束。'
-    if ($banner -notmatch "(?m)^PID: $($game.Id)\r?$" -or $banner -notmatch '金幣初始值: 100') {
-        throw "無法確認本次 TestGame 的 PID 或金幣初始值。$banner"
+    $address = [regex]::Match($banner, '(?m)^金幣位址: (0x[0-9A-F]+)\r?$')
+    if ($banner -notmatch "(?m)^PID: $($game.Id)\r?$" -or $banner -notmatch '金幣初始值: 100' -or -not $address.Success) {
+        throw "無法確認本次 TestGame 的 PID、金幣初始值或測試位址。$banner"
     }
-    [pscustomobject]@{ Process = $game; Stderr = $stderr }
+    [pscustomobject]@{ Process = $game; Stderr = $stderr; Address = $address.Groups[1].Value }
 }
 
 function Invoke-GameSpend($fixture, [string]$command, [int]$coins, [int]$decoyA) {

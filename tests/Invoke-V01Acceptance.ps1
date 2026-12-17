@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$IncludeV02, [switch]$IncludeV03, [switch]$IncludeV04, [switch]$IncludeV05)
+param([switch]$IncludeV02, [switch]$IncludeV03, [switch]$IncludeV04, [switch]$IncludeV05, [switch]$IncludeV06)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,26 +18,31 @@ $caseCounts = [ordered]@{
     'V01-CLEANUP'     = 2
     'V01-SCOPE'       = 4
 }
-if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05) {
+if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
     $caseCounts['V02-COPY-COMMAND'] = 1
     $caseCounts['V02-TARGET-SELECT'] = 1
     $caseCounts['V02-TARGET-INVALID'] = 1
     . (Join-Path $PSScriptRoot 'V02TargetChecks.ps1')
 }
-if ($IncludeV03 -or $IncludeV04 -or $IncludeV05) {
+if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
     $caseCounts['V03-FIRST-MATCH'] = 1
     $caseCounts['V03-FIRST-EMPTY'] = 1
     . (Join-Path $PSScriptRoot 'V03FirstScanChecks.ps1')
 }
-if ($IncludeV04 -or $IncludeV05) {
+if ($IncludeV04 -or $IncludeV05 -or $IncludeV06) {
     $caseCounts['V04-NEXT-NARROW'] = 1
     $caseCounts['V04-NEXT-AMBIGUOUS'] = 1
     . (Join-Path $PSScriptRoot 'V04NextScanChecks.ps1')
 }
-if ($IncludeV05) {
+if ($IncludeV05 -or $IncludeV06) {
     $caseCounts['V05-FREEZE-STOP'] = 1
     $caseCounts['V05-FREEZE-CLEANUP'] = 1
     . (Join-Path $PSScriptRoot 'V05FreezeChecks.ps1')
+}
+if ($IncludeV06) {
+    $caseCounts['V06-POINTER-RELOCATE'] = 1
+    $caseCounts['V06-POINTER-INVALID'] = 1
+    . (Join-Path $PSScriptRoot 'V06LocationChecks.ps1')
 }
 $results = @{}
 foreach ($caseId in $caseCounts.Keys) {
@@ -294,17 +299,20 @@ try {
     Add-Check 'V01-PROCESS' '已退出的 TestGame，保留原程序控制代碼' $stale 1 '^$' '^目標程序已結束'
     Add-Check 'V01-CLEANUP' '舊 PID 和位址遭拒' $stale 1 '^$' '^目標程序已結束'
 
-    if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05) {
+    if ($IncludeV02 -or $IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
         Invoke-V02TargetChecks
     }
-    if ($IncludeV03 -or $IncludeV04 -or $IncludeV05) {
+    if ($IncludeV03 -or $IncludeV04 -or $IncludeV05 -or $IncludeV06) {
         Invoke-V03FirstScanChecks
     }
-    if ($IncludeV04 -or $IncludeV05) {
+    if ($IncludeV04 -or $IncludeV05 -or $IncludeV06) {
         Invoke-V04NextScanChecks
     }
-    if ($IncludeV05) {
+    if ($IncludeV05 -or $IncludeV06) {
         Invoke-V05FreezeChecks
+    }
+    if ($IncludeV06) {
+        Invoke-V06LocationChecks
     }
 } catch {
     $runError = $_.Exception.Message
@@ -368,7 +376,9 @@ if ($runError) {
 foreach ($problem in $cleanupErrors) {
     Write-Output "清理失敗 $problem"
 }
-$suiteLabel = if ($IncludeV05) {
+$suiteLabel = if ($IncludeV06) {
+    'v0.1 至 v0.6 驗收結果'
+} elseif ($IncludeV05) {
     'v0.1 至 v0.5 驗收結果'
 } elseif ($IncludeV04) {
     'v0.1 至 v0.4 驗收結果'

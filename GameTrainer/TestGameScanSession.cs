@@ -8,7 +8,8 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
 {
     private Field[] candidates = [];
     private bool narrowedToCoins;
-    private (int Expected, int Desired)? pendingWrite;
+    private CoinLocation? locatedCoins;
+    private (int Expected, int Desired, Guid? Publication)? pendingWrite;
     private (NamedPipeClientStream Connection, int Value)? freeze;
 
     internal int? FrozenValue => freeze?.Value;
@@ -23,6 +24,9 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
                 break;
             case "set":
                 PrepareWrite(input);
+                break;
+            case "locate":
+                LocateCoins(input);
                 break;
             case "freeze":
                 StartFreeze(input);
@@ -99,6 +103,37 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
         });
     }
 
+    private void LocateCoins(string input)
+    {
+        ClearSearch();
+        if (input.Length == 0)
+        {
+            Console.WriteLine("重新定位失敗。請輸入欄位識別碼，例如 locate coins。");
+            return;
+        }
+
+        try
+        {
+            if (source.LocateAsync(input).GetAwaiter().GetResult() is not { } location)
+            {
+                Console.WriteLine("重新定位失敗。TestGame 未公開此欄位，請確認識別碼後重試。");
+                return;
+            }
+            if (!isCurrentTarget())
+            {
+                Console.WriteLine("重新定位失敗。目標已失效，請重新選取 TestGame。");
+                return;
+            }
+
+            locatedCoins = location;
+            Console.WriteLine($"重新定位成功: coins | 金幣 | 值 {location.Value}。輸入 set <Int32> 準備修改。");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Console.WriteLine("重新定位失敗。請重新整理並確認已選取同次建置的 TestGame。");
+        }
+    }
+
     private void PrepareWrite(string input)
     {
         pendingWrite = null;
@@ -112,14 +147,14 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
             Console.WriteLine("修改值無效。請輸入 Int32 範圍內的十進位整數。");
             return;
         }
-        if (!narrowedToCoins)
+        if (!narrowedToCoins && locatedCoins is null)
         {
-            Console.WriteLine("請先使用 next 將候選縮小到唯一的金幣欄位。");
+            Console.WriteLine("請先使用 next 確認唯一的金幣欄位，或使用 locate coins 重新定位。");
             return;
         }
 
-        int expected = candidates[0].Value;
-        pendingWrite = (expected, desired);
+        int expected = locatedCoins?.Value ?? candidates[0].Value;
+        pendingWrite = (expected, desired, locatedCoins?.Publication);
         Console.WriteLine($"待確認金幣修改: {expected} -> {desired}。輸入 confirm 確認，或 cancel 取消。");
     }
 
@@ -140,7 +175,8 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
 
         try
         {
-            (WriteStatus status, int actual) = source.WriteCoinsAsync(write.Expected, write.Desired).GetAwaiter().GetResult();
+            (WriteStatus status, int actual) =
+                source.WriteCoinsAsync(write.Expected, write.Desired, write.Publication).GetAwaiter().GetResult();
             if (status == WriteStatus.Changed && actual == write.Desired)
             {
                 Console.WriteLine($"金幣修改完成: {write.Expected} -> {write.Desired}，回讀: {actual}。");
@@ -152,6 +188,10 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
             else if (status == WriteStatus.Frozen)
             {
                 Console.WriteLine("金幣鎖定中。停止鎖定後請使用 scan 重新初搜。");
+            }
+            else if (status == WriteStatus.Unavailable)
+            {
+                Console.WriteLine("重新定位失敗。金幣欄位已失效，請使用 locate coins 重新確認。");
             }
             else
             {
@@ -241,6 +281,7 @@ internal sealed class TestGameScanSession(TestGameFields source, Func<bool> isCu
     {
         candidates = [];
         narrowedToCoins = false;
+        locatedCoins = null;
         pendingWrite = null;
     }
 

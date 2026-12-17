@@ -9,7 +9,7 @@ internal static class Program
 {
     private const int InitialCoins = 100;
 
-    private static int Main()
+    private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -20,7 +20,11 @@ internal static class Program
             cancellation.Cancel();
         };
 
-        nint coinAddress = Marshal.AllocHGlobal(sizeof(int));
+        // The test can choose a different aligned slot on restart to prove relocation.
+        const int SlotAlignment = sizeof(long);
+        nint storage = Marshal.AllocHGlobal(2 * SlotAlignment);
+        nint alignedSlot = (storage + SlotAlignment - 1) & ~(nint)(SlotAlignment - 1);
+        nint coinAddress = alignedSlot + (args is ["--alternate-layout"] ? sizeof(int) : 0);
         Task? publishedFields = null;
 
         try
@@ -43,6 +47,7 @@ internal static class Program
             Console.WriteLine("請保持此程式執行，並將上面的 PID 與位址交給 GameTrainer。");
             Console.WriteLine($"dotnet run --project .\\GameTrainer\\GameTrainer.csproj -- {Environment.ProcessId} 0x{coinAddress:X}");
             Console.WriteLine("輸入 spend 花一枚金幣，spend-both 同時降低干擾欄位 A，q 離開。");
+            Console.WriteLine("輸入 hide-coins 隱藏金幣測試欄位，show-coins 恢復公開。");
             Console.WriteLine("按 Ctrl+C 結束。\n");
 
             var commands = new ConcurrentQueue<string>();
@@ -61,10 +66,14 @@ internal static class Program
                         case "spend-both":
                             fields.Spend(includeDecoy: command == "spend-both");
                             break;
+                        case "hide-coins":
+                        case "show-coins":
+                            fields.SetCoinsPublished(command == "show-coins");
+                            break;
                         case "":
                             break;
                         default:
-                            Console.WriteLine("請輸入 spend、spend-both 或 q。");
+                            Console.WriteLine("請輸入 spend、spend-both、hide-coins、show-coins 或 q。");
                             break;
                     }
                 }
@@ -91,7 +100,7 @@ internal static class Program
             }
             finally
             {
-                Marshal.FreeHGlobal(coinAddress);
+                Marshal.FreeHGlobal(storage);
             }
         }
     }
